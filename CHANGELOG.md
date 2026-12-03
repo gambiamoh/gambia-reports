@@ -2,6 +2,7 @@
 ==================
 - [OPSD-139](https://openlmis.atlassian.net/browse/OPSD-139)
   - The Stock On Hand report no longer runs for hours on large data sets
+  - The Expired Item and Near Expiring Item reports no longer take minutes on large data sets
 
 1.2.1 / 2026-11-23
 ==================
