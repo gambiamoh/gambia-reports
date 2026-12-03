@@ -63,15 +63,9 @@
   SELECT referencedata.geographic_zones.* FROM referencedata.geographic_zones
   JOIN findChildZones ON findChildZones.id = referencedata.geographic_zones.parentId
 ),
-latest_orderable_identifiers AS (
-  SELECT DISTINCT ON (orderableid) *
-  FROM referencedata.orderable_identifiers
-  WHERE "key" = 'tradeItem'
-  ORDER BY orderableid, orderableversionnumber DESC
-),
-user_rights as (
-  select facilityid, programid, userid from referencedata.right_assignments ra
-  where ra.rightname = 'STOCK_CARDS_VIEW' and ra.userId = $P{userId}::uuid
+user_rights AS (
+  SELECT ra.facilityid, ra.programid FROM referencedata.right_assignments ra
+  WHERE ra.rightname = 'STOCK_CARDS_VIEW' AND ra.userId = $P{userId}::uuid
 )
 SELECT
   soh_data.facilityName AS facilityName,
@@ -98,7 +92,7 @@ FROM (
     lots.expirationdate AS productExpiryDate,
     soh.stockonhand AS stockonhand,
     facilities."name" AS facilityName,
-    facilities.id as facilityId,
+    facilities.id AS facilityId,
     soh.occurreddate AS lastUpdated,
     products.netcontent AS netContent,
     stock_cards.programid AS programId,
@@ -110,74 +104,81 @@ FROM (
       )::numeric
       ELSE 0
     END AS monthsToExpire,
-    RANK() OVER (PARTITION BY products.id ORDER BY products.versionnumber DESC) AS product_version_rank,
-    MAX(soh.occurreddate) AS max_date,
     stock_cards.orderableid AS orderableid,
     stock_cards.id AS stock_card_id,
     zones.name AS district,
     facilities_types.name AS facilityType
-  FROM
-    stockmanagement.stock_cards AS stock_cards
-    JOIN stockmanagement.calculated_stocks_on_hand AS soh ON soh.stockcardid = stock_cards.id
-    JOIN (
-      SELECT
-        stockcardid,
-        MAX(occurreddate) AS max_date
-      FROM
-        stockmanagement.calculated_stocks_on_hand
-      WHERE
-        occurreddate::varchar <= $P{date}::varchar
-      GROUP BY
-        stockcardid
-    ) AS cs ON cs.stockcardid = soh.stockcardid AND cs.max_date = soh.occurreddate
-    JOIN referencedata.orderables AS products ON products.id = stock_cards.orderableid
-    LEFT JOIN referencedata.lots AS lots ON lots.id = stock_cards.lotid
+  FROM user_rights ur
+    JOIN stockmanagement.stock_cards AS stock_cards
+      ON stock_cards.facilityid = ur.facilityid AND stock_cards.programid = ur.programid
     JOIN referencedata.facilities AS facilities ON facilities.id = stock_cards.facilityid
     JOIN referencedata.facility_types AS facilities_types ON facilities_types.id = facilities.typeid
     JOIN referencedata.geographic_zones AS zones ON zones.id = facilities.geographiczoneid
+    LEFT JOIN referencedata.lots AS lots ON lots.id = stock_cards.lotid
+    -- latest values per stock card, each one index lookup
+    CROSS JOIN LATERAL (
+      SELECT c.stockonhand, c.occurreddate
+      FROM stockmanagement.calculated_stocks_on_hand c
+      WHERE c.stockcardid = stock_cards.id AND c.occurreddate <= $P{date}::date
+      ORDER BY c.occurreddate DESC
+      LIMIT 1
+    ) AS soh
+    CROSS JOIN LATERAL (
+      SELECT o.code, o.fullproductname, o.netcontent
+      FROM referencedata.orderables o
+      WHERE o.id = stock_cards.orderableid
+        AND (o.fullproductname = $P{product} OR $P{product} IS NULL)
+      ORDER BY o.versionnumber DESC
+      LIMIT 1
+    ) AS products
   WHERE
     (facilities.name = $P{facility} OR $P{facility} IS NULL)
     AND (facilities_types.name = $P{facilityType} OR $P{facilityType} IS NULL)
-    AND (products.fullproductname = $P{product} OR $P{product} IS NULL)
     AND (($P{expiredProducts} = 'true' AND lots.expirationdate < $P{date}::date) OR
           ($P{expiredProducts} = 'false' AND lots.expirationdate >= $P{date}::date) OR
           $P{expiredProducts} IS NULL)
     AND (zones.id IN (SELECT id FROM findChildZones) OR $P{geographicZone} IS NULL)
-  GROUP BY
-    products.code,
-    products.fullproductname,
-    lots.lotcode,
-    lots.expirationdate,
-    soh.stockonhand,
-    facilities."name",
-    soh.occurreddate,
-    zones.name,
-    products.versionnumber,
-    products.id,
-    products.netcontent,
-    lots.id,
-    stock_cards.orderableid,
-    stock_cards.id,
-    facilities_types.name,
-    stock_cards.programid,
-    facilities.id
 ) AS soh_data
-LEFT JOIN latest_orderable_identifiers AS orderable_identifiers ON soh_data.orderableid = orderable_identifiers.orderableid
-LEFT JOIN referencedata.trade_items AS trade_items ON orderable_identifiers.value = trade_items.id::varchar
-LEFT JOIN (
-  SELECT DISTINCT ON (stockcardid) *
-  FROM stockmanagement.stock_card_line_items
-  WHERE occurreddate <= $P{date}::date
-  ORDER BY stockcardid, occurreddate DESC
-) AS vialStage ON soh_data.stock_card_id = vialStage.stockcardid
+LEFT JOIN LATERAL (
+  SELECT ti.manufactureroftradeitem
+  FROM referencedata.orderable_identifiers oi
+    -- the cast lets the primary key serve the lookup; a value that is not a canonical
+    -- (lower-case) uuid could never equal trade_items.id::varchar anyway
+    LEFT JOIN referencedata.trade_items ti ON ti.id = CASE
+      WHEN oi.value ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      THEN oi.value::uuid END
+  WHERE oi.orderableid = soh_data.orderableid AND oi."key" = 'tradeItem'
+  ORDER BY oi.orderableversionnumber DESC
+  LIMIT 1
+) AS trade_items ON true
+LEFT JOIN LATERAL (
+  SELECT li.extradata
+  FROM stockmanagement.stock_card_line_items li
+  WHERE li.stockcardid = soh_data.stock_card_id AND li.occurreddate <= $P{date}::date
+  ORDER BY li.occurreddate DESC, li.processeddate DESC
+  LIMIT 1
+) AS vialStage ON true
 LEFT JOIN referencedata.programs AS programs ON soh_data.programId = programs.id
-JOIN user_rights ur
-    ON soh_data.programid = ur.programid
-    and soh_data.facilityid = ur.facilityid
 WHERE
-  soh_data.product_version_rank = 1
-  AND (programs.name = $P{program} OR $P{program} IS NULL)
+  (programs.name = $P{program} OR $P{program} IS NULL)
 GROUP BY
+  soh_data.facilityName,
+  soh_data.productName,
+  soh_data.productLotCode,
+  soh_data.productExpiryDate,
+  soh_data.productId,
+  soh_data.lastUpdated,
+  soh_data.monthsToExpire,
+  soh_data.netContent,
+  trade_items.manufactureroftradeitem,
+  vialStage.extradata->>'vvmStatus',
+  soh_data.district,
+  soh_data.facilityType,
+  soh_data.programId,
+  programs.name,
+  soh_data.facilityid
+-- the layout prints rows in query order
+ORDER BY
   soh_data.facilityName,
   soh_data.productName,
   soh_data.productLotCode,
