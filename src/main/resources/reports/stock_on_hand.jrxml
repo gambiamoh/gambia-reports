@@ -142,8 +142,8 @@ FROM (
 LEFT JOIN LATERAL (
   SELECT ti.manufactureroftradeitem
   FROM referencedata.orderable_identifiers oi
-    -- the cast lets the primary key serve the lookup; a value that is not a canonical
-    -- (lower-case) uuid could never equal trade_items.id::varchar anyway
+    -- the cast lets the primary key serve the lookup; values that are not a lower-case
+    -- canonical uuid match no trade item
     LEFT JOIN referencedata.trade_items ti ON ti.id = CASE
       WHEN oi.value ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       THEN oi.value::uuid END
