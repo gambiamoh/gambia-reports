@@ -65,6 +65,7 @@ public class ReportConnectionUsageIntegrationTest extends BaseWebIntegrationTest
   private static final String TEMPLATE_URL = "/api/reports/templates/common/{id}";
   private static final String REPORT_URL = TEMPLATE_URL + "/pdf";
   private static final String GENERATE_URL = "/api/reports/generate";
+  private static final String HEALTH_URL = "/actuator/health";
 
   @Autowired
   private HikariDataSource dataSource;
@@ -185,6 +186,16 @@ public class ReportConnectionUsageIntegrationTest extends BaseWebIntegrationTest
 
       // a lookup that had to wait for a report connection would take about the rest of the 3 s fill
       assertTrue("the template lookup took " + elapsed + " ms", elapsed < 2000);
+
+      start = System.currentTimeMillis();
+      RestAssured.given()
+          .port(port)
+          .when()
+          .get(HEALTH_URL)
+          .then()
+          .statusCode(200);
+      elapsed = System.currentTimeMillis() - start;
+      assertTrue("the health check took " + elapsed + " ms", elapsed < 2000);
       for (CompletableFuture<Integer> report : reports) {
         assertEquals(200, report.join().intValue());
       }
