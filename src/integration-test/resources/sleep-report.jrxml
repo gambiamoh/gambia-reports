@@ -6,10 +6,10 @@
   name="sleep" pageWidth="595" pageHeight="842" columnWidth="555"
   leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20"
   uuid="0b6a3b0e-6f4f-4d55-9a31-0d2f1f0d6c11">
-  <parameter name="sleepSeconds" class="java.lang.Integer" isForPrompting="false">
-    <defaultValueExpression><![CDATA[3]]></defaultValueExpression>
+  <parameter name="sleepSeconds" class="java.lang.String" isForPrompting="false">
+    <defaultValueExpression><![CDATA["3"]]></defaultValueExpression>
   </parameter>
-  <queryString><![CDATA[SELECT 1 AS n FROM pg_sleep($P{sleepSeconds})]]></queryString>
+  <queryString><![CDATA[SELECT 1 AS n FROM pg_sleep(CAST($P{sleepSeconds} AS double precision))]]></queryString>
   <field name="n" class="java.lang.Integer"/>
   <detail>
     <band height="20">

@@ -16,14 +16,16 @@
 package org.openlmis.report.web;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 
 import com.zaxxer.hikari.HikariDataSource;
+import guru.nidi.ramltester.junit.RamlMatchers;
 import io.restassured.RestAssured;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.ObjectOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -34,23 +36,26 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.sf.jasperreports.engine.JRException;
-import net.sf.jasperreports.engine.JasperCompileManager;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.openlmis.report.CompiledReports;
 import org.openlmis.report.domain.JasperTemplate;
 import org.openlmis.report.domain.JasperTemplateParameter;
 import org.openlmis.report.domain.ReportCategory;
+import org.openlmis.report.i18n.JasperMessageKeys;
 import org.openlmis.report.repository.JasperTemplateRepository;
 import org.openlmis.report.repository.ReportCategoryRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
+@TestPropertySource(properties = "reports.fill.query-timeout-seconds=5")
 public class ReportConnectionUsageIntegrationTest extends BaseWebIntegrationTest {
   private static final String TEMPLATE_URL = "/api/reports/templates/common/{id}";
   private static final String REPORT_URL = TEMPLATE_URL + "/pdf";
@@ -84,9 +89,11 @@ public class ReportConnectionUsageIntegrationTest extends BaseWebIntegrationTest
 
     template = new JasperTemplate();
     template.setName("connection-usage-" + UUID.randomUUID());
-    template.setData(compile("/sleep-report.jrxml"));
+    template.setData(CompiledReports.compile("/sleep-report.jrxml"));
     template.setRequiredRights(new ArrayList<>(Collections.singletonList("REPORTS_VIEW")));
-    template.setTemplateParameters(new ArrayList<>(Collections.singletonList(parameter())));
+    template.setTemplateParameters(
+        new ArrayList<>(Arrays.asList(parameter("choice", "first", "second"),
+            parameter("sleepSeconds"))));
     template.setVisible(true);
     template.setCategory(category);
     template = jasperTemplateRepository.save(template);
@@ -125,6 +132,24 @@ public class ReportConnectionUsageIntegrationTest extends BaseWebIntegrationTest
   }
 
   @Test
+  public void generateReportShouldExplainAStoppedQuery() {
+    restAssured.given()
+        .header(HttpHeaders.AUTHORIZATION, getTokenHeader())
+        .pathParam("id", template.getId())
+        .queryParam("sleepSeconds", "8")
+        .when()
+        .get(REPORT_URL)
+        .then()
+        .statusCode(500)
+        .body("messageKey", is(JasperMessageKeys.ERROR_JASPER_REPORT_QUERY_TIMEOUT))
+        .body("message", containsString("5 seconds"));
+
+    // template parameters such as sleepSeconds are free-form, so only the response is checked
+    assertThat(RAML_ASSERT_MESSAGE, restAssured.getLastReport(), RamlMatchers.responseChecks());
+    assertEquals(0, pool.activeConnections());
+  }
+
+  @Test
   public void getTemplateShouldReturnParameterOptions() {
     RestAssured.given()
         .port(port)
@@ -155,10 +180,10 @@ public class ReportConnectionUsageIntegrationTest extends BaseWebIntegrationTest
         .statusCode();
   }
 
-  private JasperTemplateParameter parameter() {
+  private JasperTemplateParameter parameter(String name, String... options) {
     JasperTemplateParameter parameter = new JasperTemplateParameter();
-    parameter.setName("choice");
-    parameter.setOptions(new ArrayList<>(Arrays.asList("first", "second")));
+    parameter.setName(name);
+    parameter.setOptions(new ArrayList<>(Arrays.asList(options)));
     parameter.setDependencies(new ArrayList<>());
     return parameter;
   }
@@ -171,13 +196,5 @@ public class ReportConnectionUsageIntegrationTest extends BaseWebIntegrationTest
         .when()
         .get(REPORT_URL)
         .statusCode();
-  }
-
-  private byte[] compile(String resource) throws JRException, IOException {
-    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-    try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
-      out.writeObject(JasperCompileManager.compileReport(getClass().getResourceAsStream(resource)));
-    }
-    return bytes.toByteArray();
   }
 }
