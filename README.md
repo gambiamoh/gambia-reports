@@ -195,7 +195,7 @@ Report fills, read at runtime:
 
 | variable | default | meaning |
 |---|---|---|
-| `REPORT_FILL_POOL_SIZE` | `4` | connections in the pool report fills use, separate from the main pool; at most this many report queries run at once, and further report requests wait for a free connection |
+| `REPORT_FILL_POOL_SIZE` | `4` | connections in the pool report fills use, separate from the main pool; at most this many report queries run at once; a further report request waits up to 30 s for a free connection, then fails with the generic report generation error |
 | `REPORT_QUERY_TIMEOUT_SECONDS` | `300` | `statement_timeout` on that pool's connections; a report query running longer is stopped and the user gets a message saying so. Per SQL statement, so subreports add up. `0` means no limit |
 
 The fill pool's metrics are `hikaricp_connections_*{pool="report-fill"}` on `/actuator/prometheus`.

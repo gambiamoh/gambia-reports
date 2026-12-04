@@ -17,6 +17,8 @@ package org.openlmis.report;
 
 import com.zaxxer.hikari.HikariDataSource;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.actuate.health.HealthContributor;
+import org.springframework.boot.actuate.jdbc.DataSourceHealthIndicator;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -54,5 +56,15 @@ public class DataSourceConfiguration {
     dataSource.setMaximumPoolSize(poolSize);
     dataSource.setConnectionInitSql("SET statement_timeout = '" + queryTimeoutSeconds + "s'");
     return dataSource;
+  }
+
+  /**
+   * Checks the main pool only. Boot's default would check every DataSource, and a health check
+   * waiting on a report-fill pool that slow reports have filled would fail, taking the whole
+   * service out of the routing.
+   */
+  @Bean
+  public HealthContributor dbHealthContributor(HikariDataSource dataSource) {
+    return new DataSourceHealthIndicator(dataSource);
   }
 }
