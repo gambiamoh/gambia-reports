@@ -77,30 +77,29 @@ SELECT
     soh.stockonhand AS stock_on_hand,
     DATE_PART('day', lots.expirationdate - NOW())::integer AS days_left
 FROM stockmanagement.stock_cards sc
-INNER JOIN (
-    SELECT DISTINCT ON (stockcardid)
-        stockcardid,
-        stockonhand
-    FROM stockmanagement.calculated_stocks_on_hand
-    ORDER BY stockcardid, occurreddate DESC
-) soh ON sc.id = soh.stockcardid
+INNER JOIN referencedata.lots lots
+    ON sc.lotid = lots.id
+JOIN referencedata.programs prog
+    ON sc.programid = prog.id
 JOIN referencedata.facilities fac
     ON fac.id = sc.facilityid
 JOIN geo_hierarchy gh
     ON gh.id = fac.geographiczoneid
-JOIN referencedata.programs prog
-    ON sc.programid = prog.id
-INNER JOIN referencedata.lots lots
-    ON sc.lotid = lots.id
-INNER JOIN (
-    SELECT DISTINCT ON (id)
-        id,
-        code,
-        fullproductname,
-        versionnumber
-    FROM referencedata.orderables
-    ORDER BY id, versionnumber DESC
-) ord ON ord.id = sc.orderableid
+-- latest stock on hand and latest orderable version per stock card, each one index lookup
+CROSS JOIN LATERAL (
+    SELECT c.stockonhand
+    FROM stockmanagement.calculated_stocks_on_hand c
+    WHERE c.stockcardid = sc.id
+    ORDER BY c.occurreddate DESC
+    LIMIT 1
+) soh
+CROSS JOIN LATERAL (
+    SELECT o.id, o.code, o.fullproductname, o.versionnumber
+    FROM referencedata.orderables o
+    WHERE o.id = sc.orderableid
+    ORDER BY o.versionnumber DESC
+    LIMIT 1
+) ord
 JOIN referencedata.program_orderables po
     ON po.programid = prog.id
    AND ord.id = po.orderableid
