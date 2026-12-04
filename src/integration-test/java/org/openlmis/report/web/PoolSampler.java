@@ -16,24 +16,33 @@
 package org.openlmis.report.web;
 
 import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.HikariPoolMXBean;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.Future;
 
 /**
- * Samples a pool's active connections while a request runs on another thread.
+ * Samples the active connections of one or more pools, summed, while a request runs on another
+ * thread.
  */
 class PoolSampler {
   private static final long SAMPLE_MILLIS = 50;
 
-  private final HikariDataSource dataSource;
+  private final List<HikariDataSource> pools;
 
-  PoolSampler(HikariDataSource dataSource) {
-    this.dataSource = dataSource;
+  PoolSampler(HikariDataSource... pools) {
+    this.pools = Arrays.asList(pools);
   }
 
   int activeConnections() {
-    return dataSource.getHikariPoolMXBean().getActiveConnections();
+    // a pool starts with its first connection request; until then it has no MXBean
+    return pools.stream()
+        .map(HikariDataSource::getHikariPoolMXBean)
+        .filter(Objects::nonNull)
+        .mapToInt(HikariPoolMXBean::getActiveConnections)
+        .sum();
   }
 
   List<Integer> sampleUntilDone(Future<?> future) {
