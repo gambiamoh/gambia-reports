@@ -382,6 +382,11 @@ resourceTypes:
                               body:
                                 application/json:
                                     schema: localizedMessage
+                          500:
+                              description: The report query ran longer than the configured limit.
+                              body:
+                                application/json:
+                                    schema: localizedMessage
       /images:
           displayName: Report Image
           post:
