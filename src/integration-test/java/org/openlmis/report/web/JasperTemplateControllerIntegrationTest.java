@@ -190,7 +190,7 @@ public class JasperTemplateControllerIntegrationTest extends BaseWebIntegrationT
   public void generateReportShouldRejectWhenUserHasNoViewReportsRight() {
     // given
     JasperTemplate template = generateExistentTemplate();
-    given(jasperTemplateRepository.findById(template.getId())).willReturn(
+    given(jasperTemplateRepository.findWithRequiredRightsById(template.getId())).willReturn(
         java.util.Optional.of(template));
 
     doThrow(mockPermissionException(REPORTS_VIEW)).when(permissionService).canViewReports();
@@ -213,7 +213,8 @@ public class JasperTemplateControllerIntegrationTest extends BaseWebIntegrationT
   @Test
   public void generateReportShouldReturnNotFoundWhenReportTemplateDoesNotExist() {
     // given
-    given(jasperTemplateRepository.findById(anyUuid())).willReturn(Optional.empty());
+    given(jasperTemplateRepository.findWithRequiredRightsById(anyUuid()))
+        .willReturn(Optional.empty());
 
     // when
     restAssured.given()
@@ -268,6 +269,8 @@ public class JasperTemplateControllerIntegrationTest extends BaseWebIntegrationT
     template.setCategory(reportCategory);
 
     given(jasperTemplateRepository.findById(id)).willReturn(Optional.of(template));
+    given(jasperTemplateRepository.findWithRequiredRightsById(id))
+        .willReturn(Optional.of(template));
 
     return template;
   }

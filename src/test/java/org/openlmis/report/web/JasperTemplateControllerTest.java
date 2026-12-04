@@ -139,7 +139,7 @@ public class JasperTemplateControllerTest {
     when(jasperTemplateService.mapReportImagesToTemplate(any())).thenReturn(new HashMap<>());
     when(jasperTemplateService.mapRequestParametersToTemplate(any(), any()))
         .thenReturn(new HashMap<>());
-    when(jasperTemplateRepository.findById(jasperTemplate.getId()))
+    when(jasperTemplateRepository.findWithRequiredRightsById(jasperTemplate.getId()))
         .thenReturn(Optional.of(jasperTemplate));
     when(jasperReportsViewService.getJasperReportsView((byte[]) any(), any()))
         .thenReturn(new byte[] {0, 1, 2, 3, 4});
@@ -338,7 +338,7 @@ public class JasperTemplateControllerTest {
     doNothing().when(permissionService).validatePermissions();
     when(jasperTemplateService.mapReportImagesToTemplate(any())).thenReturn(new HashMap<>());
     when(jasperTemplateService.mapRequestParametersToTemplate(any(), any())).thenReturn(params);
-    when(jasperTemplateRepository.findById(jasperTemplate.getId()))
+    when(jasperTemplateRepository.findWithRequiredRightsById(jasperTemplate.getId()))
         .thenReturn(Optional.of(jasperTemplate));
     when(jasperReportsViewService.getJasperReportsView(any(JasperTemplate.class), anyMap()))
         .thenReturn(new byte[] {0, 1, 2});
