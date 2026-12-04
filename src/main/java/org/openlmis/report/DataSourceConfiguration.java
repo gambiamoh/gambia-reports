@@ -21,9 +21,12 @@ import org.springframework.boot.actuate.health.HealthContributor;
 import org.springframework.boot.actuate.jdbc.DataSourceHealthIndicator;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.env.Environment;
 
 /**
  * Report fills get a pool of their own, so slow reports can't take the connections the rest of
@@ -31,27 +34,31 @@ import org.springframework.context.annotation.Primary;
  */
 @Configuration
 public class DataSourceConfiguration {
+  private static final String HIKARI_PREFIX = "spring.datasource.hikari";
 
   /**
    * The service's main pool, built as Spring Boot's auto-configuration builds it.
    */
   @Bean
   @Primary
-  @ConfigurationProperties(prefix = "spring.datasource.hikari")
+  @ConfigurationProperties(prefix = HIKARI_PREFIX)
   public HikariDataSource dataSource(DataSourceProperties properties) {
     return properties.initializeDataSourceBuilder().type(HikariDataSource.class).build();
   }
 
   /**
-   * The pool report fills take their connections from. Built from the same datasource
-   * properties as the main pool, so parameters bind the same way.
+   * The pool report fills take their connections from. Built from the same datasource and Hikari
+   * properties as the main pool, so parameters bind the same way and connections are recycled on
+   * the same schedule; only the name, the size and the statement timeout are its own.
    */
   @Bean
   public HikariDataSource reportFillDataSource(DataSourceProperties properties,
+      Environment environment,
       @Value("${reports.fill.pool-size}") int poolSize,
       @Value("${reports.fill.query-timeout-seconds}") int queryTimeoutSeconds) {
     HikariDataSource dataSource = properties.initializeDataSourceBuilder()
         .type(HikariDataSource.class).build();
+    Binder.get(environment).bind(HIKARI_PREFIX, Bindable.ofInstance(dataSource));
     dataSource.setPoolName("report-fill");
     dataSource.setMaximumPoolSize(poolSize);
     dataSource.setConnectionInitSql("SET statement_timeout = '" + queryTimeoutSeconds + "s'");

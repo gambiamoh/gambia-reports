@@ -53,7 +53,10 @@ import org.springframework.test.context.junit4.SpringRunner;
 @RunWith(SpringRunner.class)
 @TestPropertySource(properties = {
     "reports.fill.query-timeout-seconds=2",
-    "reports.fill.pool-size=2"})
+    "reports.fill.pool-size=2",
+    "spring.datasource.hikari.maximumPoolSize=7",
+    "spring.datasource.hikari.maxLifetime=180000",
+    "spring.datasource.hikari.idleTimeout=90000"})
 public class ReportFillDataSourceIntegrationTest {
   private static final String SHOW_TIMEOUT = "SHOW statement_timeout";
   private static final long POLL_MILLIS = 50;
@@ -136,6 +139,15 @@ public class ReportFillDataSourceIntegrationTest {
     Gauge max = meterRegistry.find("hikaricp.connections.max").tag("pool", "report-fill").gauge();
     assertNotNull("no hikaricp.connections.max gauge for pool report-fill", max);
     assertEquals(2.0, max.value(), 0.0);
+  }
+
+  @Test
+  public void fillPoolShouldTakeTheMainPoolHikariSettingsExceptItsOwn() {
+    assertEquals(180000, reportFillDataSource.getMaxLifetime());
+    assertEquals(90000, reportFillDataSource.getIdleTimeout());
+    assertEquals(2, reportFillDataSource.getMaximumPoolSize());
+    assertEquals("report-fill", reportFillDataSource.getPoolName());
+    assertEquals(7, dataSource.getMaximumPoolSize());
   }
 
   @Test
