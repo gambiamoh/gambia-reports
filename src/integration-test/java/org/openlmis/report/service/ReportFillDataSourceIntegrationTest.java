@@ -24,6 +24,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
+import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -56,6 +57,7 @@ import org.springframework.test.context.junit4.SpringRunner;
 public class ReportFillDataSourceIntegrationTest {
   private static final String SHOW_TIMEOUT = "SHOW statement_timeout";
   private static final long POLL_MILLIS = 50;
+  private static final String UNDEFINED_OPERATOR = "42883";
 
   @Autowired
   private JasperReportsViewService service;
@@ -147,7 +149,13 @@ public class ReportFillDataSourceIntegrationTest {
           "SELECT CAST('2026-01-01' AS date) = ?", Boolean.class, "2026-01-01");
       return true;
     } catch (DataAccessException ex) {
-      return false;
+      // a String bound as varchar: "operator does not exist: date = character varying"
+      Throwable cause = ex.getMostSpecificCause();
+      if (cause instanceof SQLException
+          && UNDEFINED_OPERATOR.equals(((SQLException) cause).getSQLState())) {
+        return false;
+      }
+      throw ex;
     }
   }
 
