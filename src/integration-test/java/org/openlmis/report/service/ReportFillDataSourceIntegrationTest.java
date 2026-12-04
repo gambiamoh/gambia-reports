@@ -16,10 +16,13 @@
 package org.openlmis.report.service;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import com.zaxxer.hikari.HikariDataSource;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
@@ -56,6 +59,9 @@ public class ReportFillDataSourceIntegrationTest {
 
   @Autowired
   private JasperReportsViewService service;
+
+  @Autowired
+  private MeterRegistry meterRegistry;
 
   @Autowired
   private HikariDataSource dataSource;
@@ -119,6 +125,15 @@ public class ReportFillDataSourceIntegrationTest {
 
     assertEquals(1, fillActive);
     assertEquals(0, mainActive);
+  }
+
+  @Test
+  public void fillPoolShouldPublishItsMetrics() throws JasperReportViewException {
+    service.getJasperReportsView(sleepTemplate, params("0"));
+
+    Gauge max = meterRegistry.find("hikaricp.connections.max").tag("pool", "report-fill").gauge();
+    assertNotNull("no hikaricp.connections.max gauge for pool report-fill", max);
+    assertEquals(2.0, max.value(), 0.0);
   }
 
   @Test

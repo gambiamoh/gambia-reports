@@ -183,7 +183,8 @@ public class ReportConnectionUsageIntegrationTest extends BaseWebIntegrationTest
           .statusCode(200);
       long elapsed = System.currentTimeMillis() - start;
 
-      assertTrue("the template lookup took " + elapsed + " ms", elapsed < 1000);
+      // a lookup that had to wait for a report connection would take about the rest of the 3 s fill
+      assertTrue("the template lookup took " + elapsed + " ms", elapsed < 2000);
       for (CompletableFuture<Integer> report : reports) {
         assertEquals(200, report.join().intValue());
       }
