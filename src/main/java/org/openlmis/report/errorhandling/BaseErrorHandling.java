@@ -20,6 +20,7 @@ import org.openlmis.report.exception.BaseMessageException;
 import org.openlmis.report.exception.DataRetrievalException;
 import org.openlmis.report.exception.NotFoundMessageException;
 import org.openlmis.report.exception.PermissionMessageException;
+import org.openlmis.report.exception.ReportQueryTimeoutException;
 import org.openlmis.report.exception.ServerException;
 import org.openlmis.report.exception.ValidationMessageException;
 import org.openlmis.report.i18n.MessageService;
@@ -84,6 +85,18 @@ public class BaseErrorHandling {
   @ResponseBody
   public Message.LocalizedMessage handleNotFoundMessageException(NotFoundMessageException ex) {
     return getLocalizedMessage(ex);
+  }
+
+  /**
+   * Handles a report query stopped by the statement timeout. The status stays the one any other
+   * failed fill gets; the body says why, so the user can narrow the report.
+   */
+  @ExceptionHandler(ReportQueryTimeoutException.class)
+  @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+  @ResponseBody
+  public Message.LocalizedMessage handleReportQueryTimeout(ReportQueryTimeoutException ex) {
+    logger.warn("Report query stopped by the statement timeout", ex);
+    return messageService.localize(ex.asMessage());
   }
 
   @ExceptionHandler(ServerException.class)
