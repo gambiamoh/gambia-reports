@@ -35,6 +35,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import net.sf.jasperreports.engine.JRException;
 import org.junit.After;
 import org.junit.Before;
@@ -47,6 +49,7 @@ import org.openlmis.report.i18n.JasperMessageKeys;
 import org.openlmis.report.repository.JasperTemplateRepository;
 import org.openlmis.report.repository.ReportCategoryRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -55,7 +58,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@TestPropertySource(properties = "reports.fill.query-timeout-seconds=5")
+@TestPropertySource(properties = {
+    "reports.fill.query-timeout-seconds=5",
+    "reports.fill.pool-size=2"})
 public class ReportConnectionUsageIntegrationTest extends BaseWebIntegrationTest {
   private static final String TEMPLATE_URL = "/api/reports/templates/common/{id}";
   private static final String REPORT_URL = TEMPLATE_URL + "/pdf";
@@ -63,6 +68,10 @@ public class ReportConnectionUsageIntegrationTest extends BaseWebIntegrationTest
 
   @Autowired
   private HikariDataSource dataSource;
+
+  @Autowired
+  @Qualifier("reportFillDataSource")
+  private HikariDataSource reportFillDataSource;
 
   @Autowired
   private JasperTemplateRepository jasperTemplateRepository;
@@ -81,7 +90,7 @@ public class ReportConnectionUsageIntegrationTest extends BaseWebIntegrationTest
   @Before
   public void setUp() throws JRException, IOException {
     mockUserAuthenticated();
-    pool = new PoolSampler(dataSource);
+    pool = new PoolSampler(dataSource, reportFillDataSource);
 
     category = new ReportCategory();
     category.setName("connection-usage-" + UUID.randomUUID());
@@ -147,6 +156,40 @@ public class ReportConnectionUsageIntegrationTest extends BaseWebIntegrationTest
     // template parameters such as sleepSeconds are free-form, so only the response is checked
     assertThat(RAML_ASSERT_MESSAGE, restAssured.getLastReport(), RamlMatchers.responseChecks());
     assertEquals(0, pool.activeConnections());
+  }
+
+  @Test
+  public void otherEndpointsShouldAnswerWhileTheReportPoolIsFull() throws InterruptedException {
+    ExecutorService clients = Executors.newFixedThreadPool(3);
+    try {
+      List<CompletableFuture<Integer>> reports = new ArrayList<>();
+      for (int i = 0; i < 3; i++) {
+        reports.add(CompletableFuture.supplyAsync(this::requestReport, clients));
+      }
+      PoolSampler fillPool = new PoolSampler(reportFillDataSource);
+      while (fillPool.activeConnections() < 2 && !reports.get(0).isDone()) {
+        Thread.sleep(50);
+      }
+      assertEquals(2, fillPool.activeConnections());
+
+      long start = System.currentTimeMillis();
+      RestAssured.given()
+          .port(port)
+          .header(HttpHeaders.AUTHORIZATION, getTokenHeader())
+          .pathParam("id", template.getId())
+          .when()
+          .get(TEMPLATE_URL)
+          .then()
+          .statusCode(200);
+      long elapsed = System.currentTimeMillis() - start;
+
+      assertTrue("the template lookup took " + elapsed + " ms", elapsed < 1000);
+      for (CompletableFuture<Integer> report : reports) {
+        assertEquals(200, report.join().intValue());
+      }
+    } finally {
+      clients.shutdownNow();
+    }
   }
 
   @Test
