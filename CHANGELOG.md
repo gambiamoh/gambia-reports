@@ -1,15 +1,15 @@
 1.2.3 / WIP
 ==================
+- [OPSD-141](https://openlmis.atlassian.net/browse/OPSD-141)
+  - The Expired Item, Near Expiring Item, Item Ledger, Distribution Summary and Slow Moving Item
+    reports pass the facility, product, category, receiving facility and geographic zone filters
+    to the query as parameters instead of inserting them into the SQL text
 
 1.2.2 / 2026-12-07
 ==================
 - [OPSD-139](https://openlmis.atlassian.net/browse/OPSD-139)
   - The Stock On Hand report no longer runs for hours on large data sets
   - The Expired Item and Near Expiring Item reports no longer take minutes on large data sets
-- [OPSD-XXX](https://openlmis.atlassian.net/browse/OPSD-XXX)
-  - The Expired Item, Near Expiring Item, Item Ledger, Distribution Summary and Slow Moving Item
-    reports pass the facility, product, category, receiving facility and geographic zone filters
-    to the query as parameters instead of inserting them into the SQL text
 
 1.2.1 / 2026-11-23
 ==================
