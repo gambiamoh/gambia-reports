@@ -1,3 +1,6 @@
+1.2.3 / WIP
+==================
+
 1.2.2 / 2026-12-07
 ==================
 - [OPSD-139](https://openlmis.atlassian.net/browse/OPSD-139)
