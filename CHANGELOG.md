@@ -1,4 +1,4 @@
-1.2.2 / WIP
+1.2.2 / 2026-12-07
 ==================
 - [OPSD-139](https://openlmis.atlassian.net/browse/OPSD-139)
   - The Stock On Hand report no longer runs for hours on large data sets
