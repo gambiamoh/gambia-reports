@@ -16,12 +16,16 @@
 package org.openlmis.report;
 
 import java.util.List;
+import javax.persistence.EntityManagerFactory;
 import org.openlmis.report.utils.Pagination;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
+import org.springframework.orm.jpa.support.OpenEntityManagerInViewInterceptor;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurerAdapter;
@@ -31,6 +35,23 @@ public class CustomWebMvcConfigurerAdapter extends WebMvcConfigurerAdapter {
 
   @Value("${service.url}")
   private String serviceUrl;
+
+  @Autowired
+  private EntityManagerFactory entityManagerFactory;
+
+  /**
+   * Keeps open-in-view (spring.jpa.open-in-view is off, so Boot does not register it) for every
+   * endpoint except report generation: there the view's entity manager would keep a connection
+   * checked out for the whole fill, next to the connection the fill takes.
+   */
+  @Override
+  public void addInterceptors(InterceptorRegistry registry) {
+    OpenEntityManagerInViewInterceptor openInView = new OpenEntityManagerInViewInterceptor();
+    openInView.setEntityManagerFactory(entityManagerFactory);
+    registry.addWebRequestInterceptor(openInView)
+        .excludePathPatterns("/api/reports/templates/common/*/*");
+    super.addInterceptors(registry);
+  }
 
   @Override
   public void addViewControllers(ViewControllerRegistry registry) {
