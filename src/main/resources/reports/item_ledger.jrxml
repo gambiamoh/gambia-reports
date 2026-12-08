@@ -36,12 +36,6 @@
 		<property name="displayProperty" value="fullProductName"/>
 		<property name="required" value="false"/>
 	</parameter>
-	<parameter name="orderableFilter" class="java.lang.String" isForPrompting="false">
-		<defaultValueExpression><![CDATA[($P{orderable} == null) ? (" ord.id is not NULL") : (" ord.id='"+$P{orderable}+"'::uuid")]]></defaultValueExpression>
-	</parameter>
-	<parameter name="facilityFilter" class="java.lang.String" isForPrompting="false">
-		<defaultValueExpression><![CDATA[($P{facility} == null) ? (" fac.id is not NULL") : (" fac.id='"+$P{facility}+"'::uuid")]]></defaultValueExpression>
-	</parameter>
 	<parameter name="dateFrom" class="java.lang.String">
 		<property name="displayName" value="Start Date"/>
 		<property name="required" value="true"/>
@@ -140,8 +134,8 @@ INNER JOIN (
 ) latest_po ON latest_po.programid = r.programid AND latest_po.orderableid = r.orderableid
 WHERE prog.id = $P{program}::uuid
   AND fac.geographiczoneid IN (SELECT id FROM geo_hierarchy)
-  AND $P!{facilityFilter}
-  AND $P!{orderableFilter}
+  AND ($P{facility}::uuid IS NULL OR fac.id = $P{facility}::uuid)
+  AND ($P{orderable}::uuid IS NULL OR ord.id = $P{orderable}::uuid)
   AND latest_po.active = TRUE
 ORDER BY prog.name, fac.name, ord.fullproductname;]]>
 	</queryString>
