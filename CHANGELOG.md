@@ -1,5 +1,13 @@
 1.2.4 / WIP
 ==================
+- [OPSD-140](https://openlmis.atlassian.net/browse/OPSD-140)
+  - A report run holds one database connection during the fill and none while the file is
+    exported; it used to hold two
+  - Reports are filled from a pool of their own, sized by `REPORT_FILL_POOL_SIZE` (default 4),
+    so slow reports can no longer take the connections the rest of the service needs
+  - Report queries stop after `REPORT_QUERY_TIMEOUT_SECONDS` (default 300; 0 means no limit), and
+    the user gets a message saying so. The limit applies per SQL statement, so a report with
+    subreports can run longer in total
 
 1.2.3 / 2026-12-16
 ==================

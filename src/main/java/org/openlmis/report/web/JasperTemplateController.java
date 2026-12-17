@@ -70,7 +70,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.multipart.MultipartFile;
 
 @Controller
-@Transactional
 @RequestMapping("/api/reports/templates/common")
 public class JasperTemplateController extends BaseController {
   private static final Logger LOGGER = LoggerFactory.getLogger(JasperTemplateController.class);
@@ -120,6 +119,7 @@ public class JasperTemplateController extends BaseController {
    */
   @RequestMapping(method = RequestMethod.POST)
   @ResponseStatus(HttpStatus.OK)
+  @Transactional
   public void createJasperReportTemplate(
       @RequestPart("file") MultipartFile file, String name, String description,
       String[] requiredRights, String category,
@@ -146,6 +146,7 @@ public class JasperTemplateController extends BaseController {
   @RequestMapping(method = RequestMethod.GET)
   @ResponseStatus(HttpStatus.OK)
   @ResponseBody
+  @Transactional
   public List<JasperTemplateDto> getVisibleTemplates() {
     permissionService.canViewReports();
     // we want to show only visible reports
@@ -161,6 +162,7 @@ public class JasperTemplateController extends BaseController {
   @RequestMapping(value = "/{id}", method = RequestMethod.GET)
   @ResponseStatus(HttpStatus.OK)
   @ResponseBody
+  @Transactional
   public JasperTemplateDto getTemplate(@PathVariable("id") UUID templateId) {
     permissionService.canViewReports();
 
@@ -178,6 +180,7 @@ public class JasperTemplateController extends BaseController {
    */
   @RequestMapping(value = "/{id}", method = RequestMethod.DELETE)
   @ResponseStatus(HttpStatus.NO_CONTENT)
+  @Transactional
   public void deleteTemplate(@PathVariable("id") UUID templateId) {
     permissionService.canEditReportTemplates();
     JasperTemplate jasperTemplate = jasperTemplateRepository.findById(templateId)
@@ -200,7 +203,10 @@ public class JasperTemplateController extends BaseController {
       HttpServletRequest request, @PathVariable("id") UUID templateId,
       @PathVariable("format") String format, @RequestParam(defaultValue = "en") String lang)
       throws JasperReportViewException {
-    JasperTemplate template = jasperTemplateRepository.findById(templateId)
+    // No transaction here, not even NOT_SUPPORTED (it still binds an entity manager that keeps
+    // its connection): the fill takes a connection of its own. The rights are fetched with the
+    // template because nothing may load lazily once the lookup's transaction has ended.
+    JasperTemplate template = jasperTemplateRepository.findWithRequiredRightsById(templateId)
         .orElseThrow(() -> new NotFoundMessageException(
             new Message(ERROR_JASPER_TEMPLATE_NOT_FOUND, templateId)));
 

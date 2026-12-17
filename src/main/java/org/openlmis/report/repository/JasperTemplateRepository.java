@@ -16,8 +16,10 @@
 package org.openlmis.report.repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.openlmis.report.domain.JasperTemplate;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.repository.PagingAndSortingRepository;
 import org.springframework.data.repository.query.Param;
 
@@ -29,4 +31,7 @@ public interface JasperTemplateRepository
   List<JasperTemplate> findByVisible(boolean visible);
 
   boolean existsByCategory_Id(UUID categoryId);
+
+  @EntityGraph(attributePaths = "requiredRights")
+  Optional<JasperTemplate> findWithRequiredRightsById(UUID id);
 }

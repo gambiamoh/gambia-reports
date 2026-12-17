@@ -17,8 +17,10 @@ package org.openlmis.report.service;
 
 import static org.openlmis.report.i18n.JasperMessageKeys.ERROR_JASPER_REPORT_FORMAT_UNKNOWN;
 import static org.openlmis.report.i18n.JasperMessageKeys.ERROR_JASPER_REPORT_GENERATION;
+import static org.openlmis.report.i18n.JasperMessageKeys.ERROR_JASPER_REPORT_QUERY_TIMEOUT;
 
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Collection;
 import java.util.Map;
 import javax.sql.DataSource;
@@ -30,16 +32,24 @@ import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.data.JRBeanCollectionDataSource;
 import org.openlmis.report.domain.JasperTemplate;
 import org.openlmis.report.exception.JasperReportViewException;
+import org.openlmis.report.exception.ReportQueryTimeoutException;
 import org.openlmis.report.utils.JasperReportDeserializer;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
 public class JasperReportsViewService {
   private static final String PARAM_DATASOURCE = "datasource";
+  private static final String QUERY_CANCELED = "57014";
 
   @Autowired
-  private DataSource replicationDataSource;
+  @Qualifier("reportFillDataSource")
+  private DataSource reportFillDataSource;
+
+  @Value("${reports.fill.query-timeout-seconds}")
+  private int queryTimeoutSeconds;
 
   @Autowired
   private JasperReportDeserializer reportDeserializer;
@@ -73,7 +83,7 @@ public class JasperReportsViewService {
         }
         jasperPrint = JasperFillManager.fillReport(jasperReport, params, jrDataSource);
       } else {
-        try (Connection connection = replicationDataSource.getConnection()) {
+        try (Connection connection = reportFillDataSource.getConnection()) {
           jasperPrint = JasperFillManager.fillReport(jasperReport, params, connection);
         }
       }
@@ -82,6 +92,10 @@ public class JasperReportsViewService {
       throw new JasperReportViewException(iae, ERROR_JASPER_REPORT_FORMAT_UNKNOWN,
           iae.getMessage());
     } catch (Exception e) {
+      if (isQueryCanceled(e)) {
+        throw new ReportQueryTimeoutException(e, ERROR_JASPER_REPORT_QUERY_TIMEOUT,
+            String.valueOf(queryTimeoutSeconds));
+      }
       throw new JasperReportViewException(e, ERROR_JASPER_REPORT_GENERATION);
     }
   }
@@ -121,5 +135,15 @@ public class JasperReportsViewService {
       default:
         throw new IllegalArgumentException(format);
     }
+  }
+
+  private static boolean isQueryCanceled(Throwable throwable) {
+    for (Throwable cause = throwable; cause != null; cause = cause.getCause()) {
+      if (cause instanceof SQLException
+          && QUERY_CANCELED.equals(((SQLException) cause).getSQLState())) {
+        return true;
+      }
+    }
+    return false;
   }
 }

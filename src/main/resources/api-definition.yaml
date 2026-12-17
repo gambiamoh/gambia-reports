@@ -382,6 +382,11 @@ resourceTypes:
                               body:
                                 application/json:
                                     schema: localizedMessage
+                          500:
+                              description: Report generation failed. When the report query ran longer than the configured limit, the body says so.
+                              body:
+                                application/json:
+                                    schema: localizedMessage
       /images:
           displayName: Report Image
           post:

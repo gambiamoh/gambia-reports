@@ -191,6 +191,15 @@ To see how to set environment variables through Docker Compose, see the
 
 Environment variables common to all services are listed here: https://github.com/OpenLMIS/openlmis-template-service/blob/master/README.md#environment-variables
 
+Report fills, read at runtime:
+
+| variable | default | meaning |
+|---|---|---|
+| `REPORT_FILL_POOL_SIZE` | `4` | connections in the pool report fills use, separate from the main pool; at most this many report queries run at once; a further report request waits for a free connection up to the Hikari `connectionTimeout` (30 s by default), then fails with the generic report generation error |
+| `REPORT_QUERY_TIMEOUT_SECONDS` | `300` | `statement_timeout` on that pool's connections; a report query running longer is stopped and the user gets a message saying so. Per SQL statement, so subreports add up. `0` means no limit |
+
+The fill pool's metrics are `hikaricp_connections_*{pool="report-fill"}` on `/actuator/prometheus`. It takes the main pool's `spring.datasource.hikari.*` settings (such as `maxLifetime` and `idleTimeout`), except `maximumPoolSize`, `poolName` and `connectionInitSql`, which are its own.
+
 Translation sync, read by `build.sh` at build time (not at runtime):
 
 | variable | default | meaning |

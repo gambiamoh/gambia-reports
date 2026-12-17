@@ -15,13 +15,17 @@
 
 package org.openlmis.report.repository;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasProperty;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 
+import java.util.Arrays;
 import java.util.Collections;
+import javax.persistence.EntityManager;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -44,6 +48,9 @@ public class JasperTemplateRepositoryIntegrationTest extends
 
   @Autowired
   private ReportCategoryRepository reportCategoryRepository;
+
+  @Autowired
+  private EntityManager entityManager;
 
   @Override
   JasperTemplateRepository getRepository() {
@@ -98,6 +105,26 @@ public class JasperTemplateRepositoryIntegrationTest extends
 
     // then
     assertEquals(templateParameter.getTemplate().getId(), result.getId());
+  }
+
+  @Test
+  public void shouldFindTemplateWithRequiredRightsLoaded() {
+    // given
+    JasperTemplate template = generateInstance();
+    template.setRequiredRights(Arrays.asList("REPORTS_VIEW", "STOCK_CARDS_VIEW"));
+    jasperTemplateRepository.save(template);
+    entityManager.flush();
+    entityManager.clear();
+
+    // when
+    JasperTemplate found = jasperTemplateRepository
+        .findWithRequiredRightsById(template.getId())
+        .orElseThrow(IllegalStateException::new);
+
+    // then
+    assertTrue(entityManager.getEntityManagerFactory().getPersistenceUnitUtil()
+        .isLoaded(found, "requiredRights"));
+    assertThat(found.getRequiredRights(), containsInAnyOrder("REPORTS_VIEW", "STOCK_CARDS_VIEW"));
   }
 
   @Test
