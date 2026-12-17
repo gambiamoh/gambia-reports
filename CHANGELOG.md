@@ -1,4 +1,7 @@
-1.2.3 / WIP
+1.2.4 / WIP
+==================
+
+1.2.3 / 2026-12-16
 ==================
 - [OPSD-141](https://openlmis.atlassian.net/browse/OPSD-141)
   - The Expired Item, Near Expiring Item, Item Ledger, Distribution Summary and Slow Moving Item
